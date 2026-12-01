@@ -8,7 +8,7 @@ cask "contextlens" do
   homepage "https://github.com/bstack-tools/ContextLens"
 
   depends_on arch: :arm64
-  depends_on macos: ">= :sonoma"
+  depends_on macos: ">= :sequoia"
 
   app "ContextLens.app"
   binary "#{appdir}/ContextLens.app/Contents/MacOS/contextlens-cli"

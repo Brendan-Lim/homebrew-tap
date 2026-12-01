@@ -2,6 +2,16 @@
 
 Homebrew casks for **[ContextLens](https://github.com/bstack-tools/ContextLens)**, a native Mac app that captures and annotates a window you choose and hands the result to your coding agent.
 
+## Install the stable release
+
+```sh
+brew install --cask Brendan-Lim/tap/contextlens
+```
+
+This installs [ContextLens v1.0.0](https://github.com/bstack-tools/ContextLens/releases/tag/v1.0.0) and links `contextlens-cli`. It requires Apple Silicon and macOS 15 or later. The release is unnotarized. If macOS asks for first-launch approval, follow the steps below.
+
+To switch from the preview, quit ContextLens and back up your sessions and exports. Run `brew uninstall --cask contextlens-preview`, then install the stable cask. Both channels use the same app path, CLI link and sessions. Use the [migration guide](https://github.com/bstack-tools/ContextLens/blob/main/docs/homebrew.md) if you installed the app manually.
+
 ## Install the preview
 
 ```sh
@@ -20,10 +30,6 @@ Keep macOS security and quarantine enabled, and only authorize a copy from the o
 
 **Uninstall.** `brew uninstall --cask contextlens-preview` removes the app and CLI link. Your sessions, settings and exports are kept.
 
-## Stable channel
-
-There is no stable `contextlens` cask yet. It will be published after the first official release passes acceptance testing, and later as a Developer ID–signed, notarized build. When it arrives, uninstall `contextlens-preview` (without `--zap`) before installing `Brendan-Lim/tap/contextlens`. Both channels share the same bundle ID and sessions. See the [migration guide](https://github.com/bstack-tools/ContextLens/blob/main/docs/homebrew.md).
-
 <details>
 <summary><strong>For maintainers</strong></summary>
 
@@ -41,7 +47,7 @@ The read-only Publication Security workflow runs the same checks. See [publicati
 
 **Preview casks** are generated from the main repository with `python3 scripts/preview-release.py update-tap VERSION /path/to/tap`. Push candidates to `preview/**` to run style, online audit, fetch and disposable install/uninstall checks before promoting to `main`. The cask downloads the release's browser URL, not the REST asset API, whose anonymous limit (60 requests an hour per IP) made installs fail with HTTP 403 on shared networks. Because that URL names a GitHub prerelease, `audit_exceptions/github_prerelease_allowlist.json` lets `brew audit --online` accept `contextlens-preview`.
 
-**Stable casks** are generated with the main repository's `scripts/update-homebrew.py VERSION /path/to/this/tap`. Add `--unnotarized-official` for the ad-hoc channel after the [release acceptance procedure](https://github.com/bstack-tools/ContextLens/blob/main/docs/release-acceptance/README.md). For the notarized channel, set `CONTEXTLENS_TEAM_ID` first. The updater verifies checksums, signatures and provenance, and it never pushes or creates a cask for an unpublished release. Review, audit and push the result yourself, then verify a clean install before announcing it.
+**Stable casks** are generated with the main repository's `scripts/update-homebrew.py VERSION /path/to/this/tap`. Add `--unnotarized-official` for the ad-hoc channel after the [release acceptance procedure](https://github.com/bstack-tools/ContextLens/blob/main/docs/release-acceptance/README.md). For the notarized channel, set `CONTEXTLENS_TEAM_ID` first. The updater verifies checksums, signatures and provenance. Use a `release/**` branch to test the exact generated cask before merging. The stable CI job checks style, the public ZIP, a clean install, preview-to-stable migration and uninstall on disposable Macs. On `main` that job tests the public tap.
 
 Full details: [preview releases](https://github.com/bstack-tools/ContextLens/blob/main/docs/preview-releases.md)
 
