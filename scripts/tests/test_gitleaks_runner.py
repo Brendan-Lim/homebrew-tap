@@ -1,6 +1,7 @@
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -70,20 +71,59 @@ class GitleaksRunnerTests(unittest.TestCase):
 
     def test_redaction_and_safe_report_are_mandatory(self):
         secret='ghp_'+'X'*36
+        filename='config?X-Amz-Signature=fictional-private-value.txt'
         with tempfile.TemporaryDirectory() as tmp:
             def execute(command,**kwargs):
                 self.assertIn('--redact=100',command)
                 self.assertIn('--ignore-gitleaks-allow',command)
                 self.assertIn('--gitleaks-ignore-path',command)
                 self.assertIn('--log-opts=--all',command)
-                Path(tmp,'findings.json').write_text(json.dumps([{'File':'config.txt','StartLine':3,'RuleID':'github-pat','Commit':'a'*40,'Secret':secret,'Match':secret}]))
-                return type('Result',(),{'returncode':1})()
+                self.assertIn(str(runner.FINDINGS_EXIT),command)
+                Path(kwargs['env']['CONTEXTLENS_SCAN_GIT_STATUS']).write_text('0\n')
+                Path(tmp,'findings.json').write_text(json.dumps([{'File':filename,'StartLine':3,'RuleID':'github-pat','Commit':'a'*40,'Secret':secret,'Match':secret}]))
+                return runner.subprocess.CompletedProcess(command, runner.FINDINGS_EXIT)
             with patch.object(runner.subprocess,'run',side_effect=execute):
                 findings=runner.scan('/tmp/scanner',tmp,tmp)
             self.assertNotIn(secret,json.dumps(findings))
+            self.assertNotIn('fictional-private-value',json.dumps(findings))
+            self.assertEqual(len(findings[0]['path_sha256']), 64)
             self.assertEqual(findings[0]['line'],3)
 
     def test_missing_report_cannot_be_interpreted_as_clean(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(runner.subprocess,'run',return_value=type('Result',(),{'returncode':0})()):
-            with self.assertRaisesRegex(ValueError,'did not complete'):
+        def execute(command, **kwargs):
+            Path(kwargs['env']['CONTEXTLENS_SCAN_GIT_STATUS']).write_text('0\n')
+            return runner.subprocess.CompletedProcess(command, 0)
+        with tempfile.TemporaryDirectory() as tmp, patch.object(runner.subprocess, 'run', side_effect=execute):
+            with self.assertRaisesRegex(ValueError, 'missing-report'):
                 runner.scan('/tmp/scanner',tmp,tmp)
+
+    def test_scanner_must_observe_a_successful_git_log(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            fixture_bin = directory / 'fixtures'
+            fixture_bin.mkdir()
+            git = fixture_bin / 'git'
+            scanner = fixture_bin / 'scanner'
+            scanner.write_text("""#!/bin/sh
+if [ "$SIMULATE_MISSING_LOG" != 1 ]; then
+    git -C "$2" log -p -U0 --all
+fi
+while [ "$1" != "--report-path" ]; do shift; done
+printf '[]' > "$2"
+""")
+            scanner.chmod(0o700)
+            for git_exit, skip_log, failure in [(137, '0', 'git-log-exit'),
+                                                (0, '1', 'missing-git-log-status'),
+                                                (0, '0', None)]:
+                with self.subTest(git_exit=git_exit, skip_log=skip_log):
+                    git.write_text(f'#!/bin/sh\nexit {git_exit}\n')
+                    git.chmod(0o700)
+                    with tempfile.TemporaryDirectory(dir=directory) as scan_dir, patch.dict(
+                        os.environ, PATH=str(fixture_bin), SIMULATE_MISSING_LOG=skip_log
+                    ):
+                        if failure:
+                            with self.assertRaisesRegex(runner.ScannerFailure, failure) as caught:
+                                runner.scan(scanner, directory, scan_dir)
+                            self.assertEqual(caught.exception.exit_code, git_exit or None)
+                        else:
+                            self.assertEqual(runner.scan(scanner, directory, scan_dir), [])

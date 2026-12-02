@@ -48,6 +48,7 @@ The read-only Publication Security workflow runs the same checks. See [publicati
 An incomplete Gitleaks scan exits 2 and reports its stage, a fixed reason category,
 and an HTTP status or scanner exit code when available. Signed URLs, exception text,
 and raw scanner output stay private; execution failures never count as clean scans.
+The wrapper requires the Git history producer to finish and identifies finding paths by SHA-256.
 
 **Preview casks** are generated from the main repository with `python3 scripts/preview-release.py update-tap VERSION /path/to/tap`. Push candidates to `preview/**` to run style, online audit, fetch and disposable install/uninstall checks before promoting to `main`. The cask downloads the release's browser URL, not the REST asset API, whose anonymous limit (60 requests an hour per IP) made installs fail with HTTP 403 on shared networks. Because that URL names a GitHub prerelease, `audit_exceptions/github_prerelease_allowlist.json` lets `brew audit --online` accept `contextlens-preview`.
 

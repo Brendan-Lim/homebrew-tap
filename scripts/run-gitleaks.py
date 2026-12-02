@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Run a pinned, checksum-verified local Gitleaks scan; print only sanitized locations."""
+"""Run a pinned, checksum-verified local Gitleaks scan; print only opaque locations."""
 import argparse
 import hashlib
-import importlib.util
 import io
 import json
 import os
 from pathlib import Path
 import platform
 import re
+import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -22,9 +22,18 @@ ASSETS = {
     ('Darwin', 'arm64'): ('darwin_arm64', 'b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5'),
     ('Linux', 'x86_64'): ('linux_x64', '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb'),
 }
-SPEC = importlib.util.spec_from_file_location('publication_audit', Path(__file__).with_name('audit-public-files.py'))
-audit = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(audit)
+FINDINGS_EXIT = 3
+
+# Gitleaks 8.30.1 can return success after a silent failure of its git log child.
+GIT_LAUNCHER = """#!/bin/sh
+if [ "$1" = "-C" ] && [ "$3" = "log" ]; then
+    "$CONTEXTLENS_SCAN_GIT" "$@"
+    status=$?
+    printf '%s\\n' "$status" >> "$CONTEXTLENS_SCAN_GIT_STATUS" || exit 125
+    exit "$status"
+fi
+exec "$CONTEXTLENS_SCAN_GIT" "$@"
+"""
 
 
 class ScannerFailure(ValueError):
@@ -65,23 +74,44 @@ def scan(binary, root, directory):
     ignore = directory / 'empty.ignore'; ignore.write_text('')
     report = directory / 'findings.json'
     env = {k: v for k, v in os.environ.items() if not k.startswith('GITLEAKS_')}
+    git = shutil.which('git')
+    if git is None:
+        raise ScannerFailure('git-unavailable')
+    launcher = directory / 'git'
+    launcher.write_text(GIT_LAUNCHER)
+    launcher.chmod(0o700)
+    log_status = directory / 'git-log-status'
+    env.update(CONTEXTLENS_SCAN_GIT=str(Path(git).absolute()),
+               CONTEXTLENS_SCAN_GIT_STATUS=str(log_status),
+               PATH=os.pathsep.join([str(directory), *os.get_exec_path(env)]))
     result = subprocess.run([str(binary), 'git', str(root), '--log-opts=--all', '--redact=100', '--no-banner',
-                             '--log-level', 'error', '--config', str(config), '--ignore-gitleaks-allow',
+                             '--exit-code', str(FINDINGS_EXIT), '--log-level', 'error',
+                             '--config', str(config), '--ignore-gitleaks-allow',
                              '--gitleaks-ignore-path', str(ignore), '--report-format', 'json', '--report-path', str(report)],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, timeout=300)
-    if result.returncode not in [0, 1]:
+    if result.returncode not in [0, FINDINGS_EXIT]:
         raise ScannerFailure('scanner-exit', result.returncode)
+    if not log_status.is_file():
+        raise ScannerFailure('missing-git-log-status')
+    statuses = log_status.read_text(encoding='ascii').splitlines()
+    if len(statuses) != 1 or not statuses[0].isdigit():
+        raise ScannerFailure('invalid-git-log-status')
+    if int(statuses[0]) != 0:
+        raise ScannerFailure('git-log-exit', int(statuses[0]))
     if not report.is_file():
         raise ScannerFailure('missing-report')
     findings = json.loads(report.read_text())
-    if not isinstance(findings, list) or result.returncode == 1 and not findings:
+    if not isinstance(findings, list) or bool(findings) != (result.returncode == FINDINGS_EXIT):
         raise ScannerFailure('inconsistent-report')
     # Neither Match, Secret, context lines nor commit-author fields leave the temporary report.
     safe = []
     for finding in findings:
         commit = finding.get('Commit', '')
-        safe.append({'path': audit.safe_location(str(finding.get('File', '<unknown>'))),
-                     'line': int(finding.get('StartLine', 0)), 'rule': audit.safe_location(str(finding.get('RuleID', 'unknown'))),
+        rule = finding.get('RuleID', '')
+        path_id = hashlib.sha256(str(finding.get('File', '')).encode('utf-8')).hexdigest()
+        safe.append({'path_sha256': path_id,
+                     'line': int(finding.get('StartLine', 0)),
+                     'rule': rule if re.fullmatch('[a-z0-9-]{1,80}', rule) else '<unknown>',
                      'commit': commit if re.fullmatch('[0-9a-f]{40}', commit) else '<unknown>'})
     return safe
 
