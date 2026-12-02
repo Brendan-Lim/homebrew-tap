@@ -45,6 +45,10 @@ python3 -m unittest discover -s scripts/tests -v
 
 The read-only Publication Security workflow runs the same checks. See [publication security](https://github.com/bstack-tools/ContextLens/blob/main/docs/publication-security.md). Never force-push or replace release assets automatically.
 
+An incomplete Gitleaks scan exits 2 and reports its stage, a fixed reason category,
+and an HTTP status or scanner exit code when available. Signed URLs, exception text,
+and raw scanner output stay private; execution failures never count as clean scans.
+
 **Preview casks** are generated from the main repository with `python3 scripts/preview-release.py update-tap VERSION /path/to/tap`. Push candidates to `preview/**` to run style, online audit, fetch and disposable install/uninstall checks before promoting to `main`. The cask downloads the release's browser URL, not the REST asset API, whose anonymous limit (60 requests an hour per IP) made installs fail with HTTP 403 on shared networks. Because that URL names a GitHub prerelease, `audit_exceptions/github_prerelease_allowlist.json` lets `brew audit --online` accept `contextlens-preview`.
 
 **Stable casks** are generated with the main repository's `scripts/update-homebrew.py VERSION /path/to/this/tap`. Add `--unnotarized-official` for the ad-hoc channel after the [release acceptance procedure](https://github.com/bstack-tools/ContextLens/blob/main/docs/release-acceptance/README.md). For the notarized channel, set `CONTEXTLENS_TEAM_ID` first. The updater verifies checksums, signatures and provenance. Use a `release/**` branch to test the exact generated cask before merging. The stable CI job checks style, the public ZIP, a clean install, preview-to-stable migration and uninstall on disposable Macs. On `main` that job tests the public tap.

@@ -12,6 +12,7 @@ import re
 import subprocess
 import tarfile
 import tempfile
+import urllib.error
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -26,19 +27,27 @@ audit = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(audit)
 
 
+class ScannerFailure(ValueError):
+    """A fixed diagnostic category, never scanner output or exception text."""
+    def __init__(self, reason, exit_code=None):
+        super().__init__('Gitleaks did not complete: ' + reason)
+        self.reason = reason
+        self.exit_code = exit_code
+
+
 def install_tool(directory, system=None, machine=None):
     key = (system or platform.system(), machine or platform.machine())
-    if key not in ASSETS: raise ValueError('Supported scanner hosts: Apple Silicon macOS or Linux x86_64')
+    if key not in ASSETS: raise ScannerFailure('unsupported-host')
     asset_id, checksum = ASSETS[key]
     request = urllib.request.Request(f'https://api.github.com/repos/gitleaks/gitleaks/releases/assets/{asset_id}',
                                     headers={'Accept': 'application/octet-stream', 'User-Agent': 'ContextLens-publication-audit'})
     with urllib.request.urlopen(request, timeout=60) as response:
         data = response.read(32 * 1024 * 1024 + 1)
     if len(data) > 32 * 1024 * 1024 or hashlib.sha256(data).hexdigest() != checksum:
-        raise ValueError('Pinned Gitleaks archive checksum mismatch; no tool executed')
+        raise ScannerFailure('archive-checksum-mismatch')
     with tarfile.open(fileobj=io.BytesIO(data), mode='r:gz') as archive:
         member = archive.getmember('gitleaks')
-        if not member.isfile() or member.size > 32 * 1024 * 1024: raise ValueError('Unexpected scanner executable')
+        if not member.isfile() or member.size > 32 * 1024 * 1024: raise ScannerFailure('invalid-archive-member')
         binary = archive.extractfile(member).read()
     path = Path(directory) / 'gitleaks'
     path.write_bytes(binary); path.chmod(0o700)
@@ -56,11 +65,13 @@ def scan(binary, root, directory):
                              '--log-level', 'error', '--config', str(config), '--ignore-gitleaks-allow',
                              '--gitleaks-ignore-path', str(ignore), '--report-format', 'json', '--report-path', str(report)],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, timeout=300)
-    if result.returncode not in [0, 1] or not report.is_file():
-        raise ValueError('Gitleaks did not complete; no source output printed')
+    if result.returncode not in [0, 1]:
+        raise ScannerFailure('scanner-exit', result.returncode)
+    if not report.is_file():
+        raise ScannerFailure('missing-report')
     findings = json.loads(report.read_text())
     if not isinstance(findings, list) or result.returncode == 1 and not findings:
-        raise ValueError('Inconsistent Gitleaks result')
+        raise ScannerFailure('inconsistent-report')
     # Neither Match, Secret, context lines nor commit-author fields leave the temporary report.
     safe = []
     for finding in findings:
@@ -75,15 +86,37 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=ROOT)
     args = parser.parse_args()
+    stage = 'download-and-verify'
     try:
         with tempfile.TemporaryDirectory(prefix='contextlens-gitleaks-') as temporary:
             binary = install_tool(temporary)
+            stage = 'scan'
             findings = scan(binary, args.root, temporary)
+        stage = 'report'
         print(json.dumps({'scanner': 'Gitleaks ' + VERSION, 'scope': 'all reachable Git history', 'findings': findings}, indent=2))
         return 1 if findings else 0
-    except Exception:
-        # Network errors can carry signed redirect URLs; never dump exceptions or raw reports.
-        print('Gitleaks audit could not complete. Check the pinned download, network and repository; no source values printed.')
+    except Exception as error:
+        # Only fixed categories and numeric status codes leave this boundary. Network
+        # exceptions can contain signed URLs; scanner output can contain source values.
+        diagnostic = {'scanner': 'Gitleaks ' + VERSION, 'status': 'error', 'stage': stage}
+        if isinstance(error, ScannerFailure):
+            diagnostic['reason'] = error.reason
+            if error.exit_code is not None:
+                diagnostic['exit_code'] = error.exit_code
+        elif isinstance(error, urllib.error.HTTPError):
+            diagnostic.update(reason='http-error', http_status=error.code)
+        elif isinstance(error, urllib.error.URLError):
+            diagnostic['reason'] = 'network-error'
+        elif isinstance(error, (subprocess.TimeoutExpired, TimeoutError)):
+            diagnostic['reason'] = 'timeout'
+        elif isinstance(error, (json.JSONDecodeError, ValueError, KeyError, TypeError, tarfile.TarError)):
+            diagnostic['reason'] = 'invalid-data'
+        elif isinstance(error, OSError):
+            diagnostic['reason'] = 'io-error'
+        else:
+            diagnostic['reason'] = 'unexpected-error'
+        print(json.dumps(diagnostic, sort_keys=True))
+        print('Gitleaks audit could not complete; no source values printed.')
         return 2
 
 
