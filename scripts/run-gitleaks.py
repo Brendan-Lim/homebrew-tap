@@ -19,8 +19,8 @@ ROOT = Path(__file__).resolve().parents[1]
 VERSION = '8.30.1'
 # Official v8.30.1 checksums; temporary tool only, never an app dependency.
 ASSETS = {
-    ('Darwin', 'arm64'): (378332059, 'b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5'),
-    ('Linux', 'x86_64'): (378332058, '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb'),
+    ('Darwin', 'arm64'): ('darwin_arm64', 'b40ab0ae55c505963e365f271a8d3846efbc170aa17f2607f13df610a9aeb6a5'),
+    ('Linux', 'x86_64'): ('linux_x64', '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb'),
 }
 SPEC = importlib.util.spec_from_file_location('publication_audit', Path(__file__).with_name('audit-public-files.py'))
 audit = importlib.util.module_from_spec(SPEC)
@@ -38,9 +38,13 @@ class ScannerFailure(ValueError):
 def install_tool(directory, system=None, machine=None):
     key = (system or platform.system(), machine or platform.machine())
     if key not in ASSETS: raise ScannerFailure('unsupported-host')
-    asset_id, checksum = ASSETS[key]
-    request = urllib.request.Request(f'https://api.github.com/repos/gitleaks/gitleaks/releases/assets/{asset_id}',
-                                    headers={'Accept': 'application/octet-stream', 'User-Agent': 'ContextLens-publication-audit'})
+    platform_asset, checksum = ASSETS[key]
+    filename = f'gitleaks_{VERSION}_{platform_asset}.tar.gz'
+    # The anonymous release asset API can reject requests from shared CI runners.
+    request = urllib.request.Request(
+        f'https://github.com/gitleaks/gitleaks/releases/download/v{VERSION}/{filename}',
+        headers={'User-Agent': 'ContextLens-publication-audit'},
+    )
     with urllib.request.urlopen(request, timeout=60) as response:
         data = response.read(32 * 1024 * 1024 + 1)
     if len(data) > 32 * 1024 * 1024 or hashlib.sha256(data).hexdigest() != checksum:

@@ -61,9 +61,11 @@ class GitleaksRunnerTests(unittest.TestCase):
         self.assertNotIn(sensitive, output)
 
     def test_tampered_download_is_rejected_before_executable_creation(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(runner.urllib.request,'urlopen',return_value=io.BytesIO(b'tampered')):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(runner.urllib.request,'urlopen',return_value=io.BytesIO(b'tampered')) as download:
             with self.assertRaisesRegex(ValueError,'checksum'):
                 runner.install_tool(tmp,'Darwin','arm64')
+            self.assertEqual(download.call_args.args[0].full_url,
+                             f'https://github.com/gitleaks/gitleaks/releases/download/v{runner.VERSION}/gitleaks_{runner.VERSION}_darwin_arm64.tar.gz')
             self.assertEqual(list(Path(tmp).iterdir()),[])
 
     def test_redaction_and_safe_report_are_mandatory(self):
