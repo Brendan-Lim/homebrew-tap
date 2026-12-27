@@ -3,8 +3,8 @@ class BstackAll < Formula
 
   desc "Turns corrections you give a coding agent into lessons it keeps"
   homepage "https://github.com/bstack-tools/all-agent-learning-loop"
-  url "https://github.com/bstack-tools/all-agent-learning-loop/releases/download/v1.0.0/bstack-all-1.0.0.tgz"
-  sha256 "0ed191e12cee55b46d04c6b73783cddd4c28943f05afb2faf4edcafb93bc39a4"
+  url "https://github.com/bstack-tools/all-agent-learning-loop/releases/download/v1.0.1/bstack-all-1.0.1.tgz"
+  sha256 "240150b94cb3b4191c9e898983555da820bc605ce87444340ad1d93a4ef9781a"
   license "MIT"
 
   depends_on "node"
