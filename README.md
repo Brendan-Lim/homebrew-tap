@@ -1,8 +1,19 @@
 # Brendan-Lim Homebrew tap
 
-Homebrew casks for **[ContextLens](https://github.com/bstack-tools/ContextLens)**, a native Mac app that captures and annotates a window you choose and hands the result to your coding agent.
+Homebrew packages for the [bstack](https://github.com/bstack-tools) tools:
 
-## Install the stable release
+- **[ContextLens](https://github.com/bstack-tools/ContextLens)**, a native Mac app that captures and annotates a window you choose and hands the result to your coding agent.
+- **[ALL](https://github.com/bstack-tools/all-agent-learning-loop)**, a command-line tool that turns the corrections you give your coding agent into lessons it keeps.
+
+## Install ALL
+
+```sh
+brew install Brendan-Lim/tap/bstack-all
+```
+
+This works on macOS and Linux. Then run `bstack-all init` in your project and restart your agent session. In Codex, also type `/hooks` and trust ALL.
+
+## Install ContextLens
 
 ```sh
 brew install --cask Brendan-Lim/tap/contextlens
@@ -12,7 +23,7 @@ This installs [ContextLens v1.0.0](https://github.com/bstack-tools/ContextLens/r
 
 To switch from the preview, quit ContextLens and back up your sessions and exports. Run `brew uninstall --cask contextlens-preview`, then install the stable cask. Both channels use the same app path, CLI link and sessions. Use the [migration guide](https://github.com/bstack-tools/ContextLens/blob/main/docs/homebrew.md) if you installed the app manually.
 
-## Install the preview
+## Install the ContextLens preview
 
 ```sh
 brew install --cask Brendan-Lim/tap/contextlens-preview
@@ -49,6 +60,8 @@ An incomplete Gitleaks scan exits 2 and reports its stage, a fixed reason catego
 and an HTTP status or scanner exit code when available. Signed URLs, exception text,
 and raw scanner output stay private; execution failures never count as clean scans.
 The wrapper requires the Git history producer to finish and identifies finding paths by SHA-256.
+
+**Formulae** are written by the tool's own release script, such as `node scripts/release.mjs formula /path/to/tap` in the [ALL](https://github.com/bstack-tools/all-agent-learning-loop/blob/main/docs/releasing.md) repository. It checks the published file and its SHA-256 first. CI then styles, audits, installs, tests and uninstalls every formula on disposable macOS and Linux machines.
 
 **Preview casks** are generated from the main repository with `python3 scripts/preview-release.py update-tap VERSION /path/to/tap`. Push candidates to `preview/**` to run style, online audit, fetch and disposable install/uninstall checks before promoting to `main`. The cask downloads the release's browser URL, not the REST asset API, whose anonymous limit (60 requests an hour per IP) made installs fail with HTTP 403 on shared networks. Because that URL names a GitHub prerelease, `audit_exceptions/github_prerelease_allowlist.json` lets `brew audit --online` accept `contextlens-preview`.
 
