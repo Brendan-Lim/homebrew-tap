@@ -78,3 +78,27 @@ jobs:
       - name: Fetch and test stable installation, migration and uninstall
         if: hashFiles('Casks/contextlens.rb') != ''
         run: python3 scripts/test-stable-install.py
+  formulae:
+    if: "!startsWith(github.ref, 'refs/heads/preview/')"
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      # Homebrew's own action. It checks out this tap, at the commit being tested, and trusts it.
+      - uses: Homebrew/actions/setup-homebrew@8cb84bb24421587dec8b6428eaff69339e71b29c
+      - name: Style, audit, install, test and uninstall every formula
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          test "$(git -C "$(brew --repo Brendan-Lim/tap)" rev-parse HEAD)" = "$GITHUB_SHA"
+          for file in Formula/*.rb; do
+            name="Brendan-Lim/tap/$(basename "$file" .rb)"
+            brew style --formula "$name"
+            brew audit --formula --online "$name"
+            brew install --formula "$name"
+            brew test "$name"
+            brew uninstall --formula "$name"
+          done
