@@ -4,6 +4,7 @@ Homebrew packages for the [bstack](https://github.com/bstack-tools) tools:
 
 - **[ContextLens](https://github.com/bstack-tools/ContextLens)**, a native Mac app that captures and annotates a window you choose and hands the result to your coding agent.
 - **[ALL](https://github.com/bstack-tools/all-agent-learning-loop)**, a command-line tool that turns the corrections you give your coding agent into lessons it keeps.
+- **[Baton](https://github.com/bstack-tools/baton)**, a command-line tool that finds the lines in your agent handoffs that are no longer true.
 
 ## Install ALL
 
@@ -12,6 +13,14 @@ brew install Brendan-Lim/tap/bstack-all
 ```
 
 This works on macOS and Linux. Then run `bstack-all init` in your project and restart your agent session. In Codex, also type `/hooks` and trust ALL.
+
+## Install Baton
+
+```sh
+brew install Brendan-Lim/tap/baton
+```
+
+This works on macOS and Linux. Run `baton` in a repo to check it, or `baton setup` to have Claude Code and Codex run it by themselves. In Codex, also type `/hooks` and trust Baton.
 
 ## Install ContextLens
 
