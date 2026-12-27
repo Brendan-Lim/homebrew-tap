@@ -3,8 +3,8 @@ class BstackAll < Formula
 
   desc "Turns corrections you give a coding agent into lessons it keeps"
   homepage "https://github.com/bstack-tools/all-agent-learning-loop"
-  url "https://github.com/bstack-tools/all-agent-learning-loop/releases/download/v1.0.1/bstack-all-1.0.1.tgz"
-  sha256 "240150b94cb3b4191c9e898983555da820bc605ce87444340ad1d93a4ef9781a"
+  url "https://github.com/bstack-tools/all-agent-learning-loop/releases/download/v1.1.0/bstack-all-1.1.0.tgz"
+  sha256 "ee898023e0185a2c77bac999d0138cc8cba0bd80c4b55e5574d551106e50584f"
   license "MIT"
 
   depends_on "node"
@@ -18,7 +18,9 @@ class BstackAll < Formula
 
   def caveats
     <<~EOS
-      In each project you want ALL to learn from, run:
+      To have your agent offer ALL in each new project, run once:
+        bstack-all setup
+      Or connect only the project you are in:
         bstack-all init
       Then restart your agent session. In Codex, also type /hooks and trust ALL.
     EOS
